@@ -18,10 +18,12 @@ import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
+import javafx.scene.shape.Ellipse;
 import javafx.scene.shape.Line;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.shape.Shape;
 import javafx.scene.text.Text;
+import javafx.util.Duration;
 
 /**
  * @author Thomas Bolinger - bolitj01
@@ -98,7 +100,7 @@ public class Controller {
 	 * select: select any existing node
 	 * animate: add animation to any selected node
 	 */
-	private String mode;
+	private String mode = "select";
 	
 	//Flag to know if we are currently drawing a new shape (creating or resizing)
 	private boolean drawing = false;
@@ -116,8 +118,6 @@ public class Controller {
 	private double dY;
 	//********* End of extra credit
 
-	private FadeTransition f;
-
 	@FXML
 	void initialize() {
 		//Put all menu borders together to check them with .contains later
@@ -131,7 +131,7 @@ public class Controller {
 		//Put the same colorChange event on all sliders
 		Slider[] sliders = {redSlider, greenSlider, blueSlider};
 		for (Slider slider: sliders) {
-			//TODO
+			slider.valueProperty().addListener((obs, oldValue, newValue) -> colorChange());
 		}
 
 		//Initial slider colors
@@ -145,7 +145,7 @@ public class Controller {
 		 * right where the mouse will actually click (called a cursor hot spot)
 		 */
 		Image drawImg = new Image(getClass().getResourceAsStream("draw-cursor.png"), 70, 70, true, true);
-		drawCursor = new ImageCursor(drawImg, 70, 70);
+		drawCursor = new ImageCursor(drawImg, 7, 7);
 
 		//Holds all other shape transitions
 		shapeTransitions = new ParallelTransition();
@@ -157,8 +157,6 @@ public class Controller {
 		pane.addEventHandler(MouseEvent.MOUSE_PRESSED, e -> {
 			animateShape(e);
 		});
-		f = new FadeTransition(javafx.util.Duration.seconds(1));
-		f.setCycleCount(Animation.INDEFINITE);
 	}
 
 	/**
@@ -168,7 +166,12 @@ public class Controller {
 	 * to match. 
 	 */
 	void colorChange() {
-		//TODO
+		selectedColor = Color.rgb((int) redSlider.getValue(),
+				(int) greenSlider.getValue(), (int) blueSlider.getValue());
+		menuCircle.setFill(selectedColor);
+		menuRectangle.setFill(selectedColor);
+		menuLine.setStroke(selectedColor);
+		menuText.setFill(selectedColor);
 	}
 	
 	/**
@@ -241,15 +244,18 @@ public class Controller {
 			 * Flicker the selectedNode
 			 * Flicker duration is 1 second and repeats indefinitely until turned off
 			 */
-			//TODO
-			f.setNode(selectedNode);
-			f.play();
+			animationFader = new FadeTransition(Duration.seconds(1), selectedNode);
+			animationFader.setFromValue(1.0);
+			animationFader.setToValue(0.2);
+			animationFader.setCycleCount(Animation.INDEFINITE);
+			animationFader.setAutoReverse(true);
+			animationFader.play();
 			
 			/*
 			 * Initialize the currentTransition to the selectedNode
 			 * Animation duration is 1 second
 			 */
-			//TODO
+			currentTransition = new TranslateTransition(Duration.seconds(1), selectedNode);
 			
 			//No need to set the fromX or FromY as it will be the current node's X and Y by default
 		}
@@ -270,25 +276,27 @@ public class Controller {
 		else if (selectedNode instanceof Text){
 			Text text = (Text) selectedNode;
 			if(code==KeyCode.DELETE||code==KeyCode.BACK_SPACE){
-				text.setText(text.getText().substring(0,text.getText().length()-1));
+				String content = text.getText();
+				if (!content.isEmpty()) {
+					text.setText(content.substring(0, content.length() - 1));
+				}
 			}
-			else{
-				text.setText(text.getText()+code.getName());
+			else if (!e.getText().isEmpty()) {
+				text.setText(text.getText() + e.getText());
 			}
 		}
-			//DELETE or BACK_SPACE: Remove last character of Text
-			//Any other key: Add character to Text
-			//TODO
 //		//DELETE or BACK_SPACE: Delete shape
 		else if (code==KeyCode.DELETE||code==KeyCode.BACK_SPACE) {
-			//TODO
 			pane.getChildren().remove(selectedNode);
 		}
 //		//SPACE: Reset and play animations
 		else if (code==KeyCode.SPACE) {
-			//TODO
-			shapeTransitions.play();
-
+			for (Animation animation : shapeTransitions.getChildren()) {
+				Node node = ((TranslateTransition) animation).getNode();
+				node.setTranslateX(0);
+				node.setTranslateY(0);
+			}
+			shapeTransitions.playFromStart();
 		}
 
 	}
@@ -306,16 +314,26 @@ public class Controller {
 		//select and animate mode do not allow drawing a shape
 		if (!(mode.equals("select") || mode.equals("animate"))) {
 			//Get mouse coordinates
-			//TODO
 			double x = e.getX();
 			double y = e.getY();
 
-			//Set up Cthe new Shape
-			Shape newShape;
+			//Set up the new Shape
+			Shape newShape = null;
 
 			//Make the correct kind of shape based on the mode
-			//TODO
-			if(selectedNode==rectangleMenuBorder){
+			Color color = (selectedColor != null) ? selectedColor : Color.BLACK;
+			if (mode.equals("circle")) {
+				Ellipse ellipse = new Ellipse(x, y, 0, 0);
+				ellipse.setFill(filledChk.isSelected() ? color : Color.TRANSPARENT);
+				ellipse.setStroke(color);
+				pane.getChildren().add(ellipse);
+				newShape = ellipse;
+			} else if (mode.equals("text")) {
+				Text text = new Text(x, y, "");
+				text.setFill(color);
+				pane.getChildren().add(text);
+				newShape = text;
+			} else if(selectedNode==rectangleMenuBorder){
 				Rectangle shape = new Rectangle();
 				shape.setX(x);
 				shape.setY(y);
@@ -326,52 +344,29 @@ public class Controller {
 				}else{
 					shape.setFill(Color.TRANSPARENT);
 				}
+				pane.getChildren().add(shape);
 				newShape=shape;
 			} else if(selectedNode==lineMenuBorder){
 				Line shape=new Line();
 				shape.setStartX(x);
 				shape.setStartY(y);
+				pane.getChildren().add(shape);
 				newShape=shape;
 			}
-			else newShape=null;
-			pane.getChildren().add(newShape);
 			select(newShape);
-
 
 			
 			//Add Mouse Press to select the shape
 			newShape.addEventHandler(MouseEvent.MOUSE_PRESSED, e2 -> {
 				//Don't select the shape if we are drawing a new one
 				if (!drawing) {
-					//TODO
-					select(newShape);
+					select((Node) e2.getSource());
 				}
 			});
 			
 			//Add Mouse Drag to move the shape
 			newShape.setOnMouseDragged(e2 -> {
-				//TODO
-				// newShape.setTranslateX(e.getSceneX()-newShape.)
-				if (!drawing) {
-					double x1=e2.getX();
-					double y1=e2.getY();
-					if(newShape instanceof Line){
-					Line shape = (Line) newShape;
-					if(Math.pow(shape.getStartX()-x1,2)+Math.pow(shape.getStartY()-y1,2)
-						>(Math.pow(shape.getEndX()-x1,2)+Math.pow(shape.getEndY()-y1,2))
-					){
-						shape.setEndX(x1);
-						shape.setEndY(y1);
-					}else{
-						shape.setStartX(x1);
-						shape.setStartY(y1);
-					}
-					}if(newShape instanceof Rectangle){
-					Rectangle shape = (Rectangle) newShape;
-					shape.setX(x1);
-					shape.setY(y1);
-					}
-				}
+				moveShape(e2);
 			});		
 			drawing = true;
 		}
@@ -400,8 +395,12 @@ public class Controller {
 			Shape lastShape = (Shape)pane.getChildren().get(pane.getChildren().size() - 1);
 
 			//Update the shape based on what kind of shape it is
-			//TODO
-			if(lastShape instanceof Rectangle){
+			if(lastShape instanceof Ellipse){
+				Ellipse ellipse = (Ellipse) lastShape;
+				ellipse.setRadiusX(Math.abs(x - ellipse.getCenterX()));
+				ellipse.setRadiusY(Math.abs(y - ellipse.getCenterY()));
+			}
+			else if(lastShape instanceof Rectangle){
 				Rectangle shape = (Rectangle) lastShape;
 				shape.setWidth(x-shape.getX());
 				shape.setHeight(y-shape.getY());
@@ -444,7 +443,37 @@ public class Controller {
 		if (!drawing) {
 			// Check event source for shape type
 			Object source = e.getSource();
-			// implemented in create shape
+			//Get mouse coordinates
+			double x = e.getSceneX() - pane.getLayoutX();
+			double y = e.getSceneY() - pane.getLayoutY();
+			
+			//Move the shape based on what kind of shape it is
+			if (source instanceof Ellipse) {
+				Ellipse ellipse = (Ellipse) source;
+				ellipse.setCenterX(x);
+				ellipse.setCenterY(y);
+			} else if (source instanceof Text) {
+				Text text = (Text) source;
+				text.setX(x);
+				text.setY(y);
+			} else if(source instanceof Line){
+				Line shape = (Line) source;
+				double x1 = e.getX();
+				double y1 = e.getY();
+				if(Math.pow(shape.getStartX()-x1,2)+Math.pow(shape.getStartY()-y1,2)
+					>(Math.pow(shape.getEndX()-x1,2)+Math.pow(shape.getEndY()-y1,2))
+				){
+					shape.setEndX(x1);
+					shape.setEndY(y1);
+				}else{
+					shape.setStartX(x1);
+					shape.setStartY(y1);
+				}
+			} else if(source instanceof Rectangle){
+				Rectangle shape = (Rectangle) source;
+				shape.setX(e.getX());
+				shape.setY(e.getY());
+			}
 		}
 	}
 
@@ -456,30 +485,34 @@ public class Controller {
 	@FXML
 	void animateShape(MouseEvent e) {
 		//Avoid animating menu borders
-		if (mode.equals("animate") && !menuBorders.contains(selectedNode)) {
+		if (mode.equals("animate") && selectedNode != null && !menuBorders.contains(selectedNode)) {
 			/*
 			 * If animate mode is set, we know the currentTransition
 			 * is ready to be finalized to where we are clicking now
 			 */
 			//Finalize the currentTransition depending on the shape
-			//TODO
-			TranslateTransition trans = new TranslateTransition(javafx.util.Duration.seconds(1),selectedNode);
-			double x=e.getX();
-			double y=e.getY();
-			trans.setFromX(0);
-			trans.setFromY(0);
-			trans.setToX(x-selectedNode.getBoundsInParent().getMinX());
-			trans.setToY(y-selectedNode.getBoundsInParent().getMinY());
-			
+			double x = e.getX();
+			double y = e.getY();
+			if (selectedNode instanceof Ellipse) {
+				Ellipse ellipse = (Ellipse) selectedNode;
+				currentTransition.setToX(x - ellipse.getCenterX());
+				currentTransition.setToY(y - ellipse.getCenterY());
+			} else if (selectedNode instanceof Text) {
+				Text text = (Text) selectedNode;
+				currentTransition.setToX(x - text.getX());
+				currentTransition.setToY(y - text.getY());
+			} else {
+				currentTransition.setToX(x - selectedNode.getBoundsInParent().getMinX());
+				currentTransition.setToY(y - selectedNode.getBoundsInParent().getMinY());
+			}
 			
 			//Add the animation to shapeTransitions
-			//TODO
-			shapeTransitions.getChildren().add(trans);
+			shapeTransitions.getChildren().add(currentTransition);
 			System.out.println("Added animation"); //For debugging
 			
 			//Finish flickering since the animation is set
-			//TODO
-			f.stop();
+			animationFader.stop();
+			selectedNode.setOpacity(1);
 			
 			//Go back to select mode
 			selectMode();
